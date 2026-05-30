@@ -1,31 +1,29 @@
 /**
  * AI Login Agent
- * Primary: Pollinations AI (free, no API key required)
- * Fallback: OpenRouter free-tier vision models (requires API key in options)
+ * Uses a user-configured OpenAI-compatible endpoint for vision and text tasks.
+ * Configure Base URL, API Key, and Model in the extension Options page.
  */
 
 import type { Credential, LoginStatus } from '@/types/index';
 
-const AI_CONFIG = {
-  // Primary: Pollinations — OpenAI-compatible, requires API key
-  pollinations: {
-    baseUrl: 'https://gen.pollinations.ai/v1',
-    visionModel: 'openai',
-    textModel: 'openai',
-  },
-  // Fallback: OpenRouter free tier — requires API key in extension options
-  openrouter: {
-    baseUrl: 'https://openrouter.ai/api/v1',
-    visionModels: [
-      'qwen/qwen2.5-vl-72b-instruct:free',       // best free vision model
-      'meta-llama/llama-3.2-90b-vision-instruct:free',
-      'google/gemini-2.0-flash-exp:free',
-      'google/gemma-3-27b-it:free',
-    ],
-    textModel: 'meta-llama/llama-3.3-70b-instruct:free',
-  },
-  timeout: 45000
-};
+interface CustomConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+async function getCustomConfig(): Promise<CustomConfig> {
+  return new Promise(resolve =>
+    chrome.storage.local.get(
+      ['custom_api_base_url', 'custom_api_key', 'custom_model_name'],
+      r => resolve({
+        baseUrl: (r['custom_api_base_url'] as string) || '',
+        apiKey:  (r['custom_api_key']      as string) || '',
+        model:   (r['custom_model_name']   as string) || '',
+      })
+    )
+  );
+}
 
 interface StoredSiteHint { hostname: string; hint: string; savedAt: number; }
 
@@ -46,18 +44,6 @@ export async function getSiteHintsForUrl(url: string): Promise<string[]> {
   } catch {
     return [];
   }
-}
-
-/** Load API keys from storage. */
-async function getApiKeys(): Promise<{ pollinations: string; openrouter: string }> {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(['pollinations_api_key', 'openrouter_api_key'], (result) => {
-      resolve({
-        pollinations: (result['pollinations_api_key'] as string) || '',
-        openrouter: (result['openrouter_api_key'] as string) || '',
-      });
-    });
-  });
 }
 
 export interface LoginContext {
@@ -190,7 +176,7 @@ export interface CaptchaResult {
 }
 
 /**
- * AI-powered CAPTCHA solver using Pollinations vision.
+ * AI-powered CAPTCHA solver using the configured vision model.
  * Analyzes screenshot, identifies CAPTCHA type, returns solving instructions.
  */
 export async function solveCaptcha(screenshotBase64: string, pageUrl: string): Promise<CaptchaResult> {
@@ -352,144 +338,57 @@ async function tryVisionEndpoint(
 }
 
 /**
- * Call AI with vision — tries Pollinations first, falls back to OpenRouter.
+ * Call AI with vision using the configured custom endpoint.
  */
 async function callAIWithVision(
   prompt: string,
   imageBase64: string
 ): Promise<{ success: boolean; content?: string; error?: string }> {
+  const cfg = await getCustomConfig();
+  if (!cfg.baseUrl || !cfg.model) {
+    return { success: false, error: 'Custom AI not configured — set Base URL and Model in Options' };
+  }
   const base64Data = imageBase64.replace(/^data:image\/[a-z]+;base64,/, '');
-  const errors: string[] = [];
-  const keys = await getApiKeys();
-
-  // 1. Try Pollinations (primary — free tier, no API key required)
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 45000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), AI_CONFIG.timeout);
     const result = await tryVisionEndpoint(
-      AI_CONFIG.pollinations.baseUrl,
-      AI_CONFIG.pollinations.visionModel,
-      prompt, base64Data, controller.signal,
-      keys.pollinations  // passes key if configured, empty string otherwise (no auth header)
+      cfg.baseUrl,
+      cfg.model,
+      prompt,
+      base64Data,
+      controller.signal,
+      cfg.apiKey || undefined
     );
     clearTimeout(timeoutId);
-    if (result.success) {
-      console.log('AutoLogin AI: Used Pollinations (primary)');
-      return result;
-    }
-    errors.push(`pollinations: ${result.error}`);
-    console.warn('AutoLogin AI: Pollinations failed, trying OpenRouter...', result.error);
+    return result;
   } catch (err) {
+    clearTimeout(timeoutId);
     const msg = err instanceof Error ? err.message : String(err);
-    errors.push(`pollinations: ${msg}`);
-    console.warn('AutoLogin AI: Pollinations threw:', msg);
+    return { success: false, error: msg };
   }
-
-  // If Pollinations threw a network error, the device is offline or the endpoint is down —
-  // skip all OpenRouter attempts immediately instead of wasting 3+ minutes on timeouts
-  if (errors.some(e => e.includes('Failed to fetch') || e.includes('NetworkError') || e.includes('network'))) {
-    console.warn('AutoLogin AI: Network unavailable — skipping OpenRouter fallbacks');
-    return { success: false, error: `Network unavailable: ${errors[0]}` };
-  }
-
-  // 2. Fall back to OpenRouter
-  if (!keys.openrouter) {
-    return { success: false, error: `No API keys configured. Set a Pollinations or OpenRouter key in Options. Errors: ${errors.join(' | ')}` };
-  }
-
-  for (const model of AI_CONFIG.openrouter.visionModels) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), AI_CONFIG.timeout);
-    try {
-      const result = await tryVisionEndpoint(
-        AI_CONFIG.openrouter.baseUrl,
-        model, prompt, base64Data, controller.signal, keys.openrouter
-      );
-      clearTimeout(timeoutId);
-      if (result.success) {
-        console.log(`AutoLogin AI: Used OpenRouter fallback model ${model}`);
-        return result;
-      }
-      errors.push(result.error || 'unknown error');
-      console.warn(`AutoLogin AI: ${model} failed, trying next...`, result.error);
-    } catch (error) {
-      clearTimeout(timeoutId);
-      const msg = error instanceof Error ? error.message : String(error);
-      errors.push(`${model}: ${msg}`);
-      console.warn(`AutoLogin AI: ${model} threw:`, msg);
-    }
-  }
-
-  return { success: false, error: `All vision providers failed: ${errors.join(' | ')}` };
 }
 
 /**
- * Call AI text model — tries Pollinations first, falls back to OpenRouter.
+ * Call AI text model using the configured custom endpoint.
  */
 async function callAIText(
   prompt: string
 ): Promise<{ success: boolean; content?: string; error?: string }> {
-  const keys = await getApiKeys();
-
-  // 1. Try Pollinations (primary)
-  if (keys.pollinations) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), AI_CONFIG.timeout);
-
-      const response = await fetch(`${AI_CONFIG.pollinations.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${keys.pollinations}`
-        },
-        body: JSON.stringify({
-          model: AI_CONFIG.pollinations.textModel,
-          messages: [
-            { role: 'system', content: 'You are a login troubleshooting expert. Respond in JSON format only.' },
-            { role: 'user', content: prompt }
-          ],
-          temperature: 0.3,
-          max_tokens: 600
-        }),
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-        const content = data.choices?.[0]?.message?.content || '';
-        if (content) {
-          console.log('AutoLogin AI: Text via Pollinations (primary)');
-          return { success: true, content };
-        }
-      }
-      console.warn('AutoLogin AI: Pollinations text failed, trying OpenRouter...');
-    } catch (err) {
-      console.warn('AutoLogin AI: Pollinations text threw:', err instanceof Error ? err.message : String(err));
-    }
+  const cfg = await getCustomConfig();
+  if (!cfg.baseUrl || !cfg.model) {
+    return { success: false, error: 'Custom AI not configured — set Base URL and Model in Options' };
   }
-
-  // 2. Fall back to OpenRouter
-  if (!keys.openrouter) {
-    return { success: false, error: 'No API keys configured. Set a Pollinations or OpenRouter key in Options.' };
-  }
-
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 45000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), AI_CONFIG.timeout);
-
-    const response = await fetch(`${AI_CONFIG.openrouter.baseUrl}/chat/completions`, {
+    const response = await fetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${keys.openrouter}`,
-        'HTTP-Referer': 'https://autologin-extension',
-        'X-Title': 'AutoLogin Extension'
-      },
+      headers,
       body: JSON.stringify({
-        model: AI_CONFIG.openrouter.textModel,
+        model: cfg.model,
         messages: [
           { role: 'system', content: 'You are a login troubleshooting expert. Respond in JSON format only.' },
           { role: 'user', content: prompt }
@@ -499,18 +398,17 @@ async function callAIText(
       }),
       signal: controller.signal
     });
-
     clearTimeout(timeoutId);
-
     if (!response.ok) {
-      return { success: false, error: `API Error ${response.status}` };
+      const errText = await response.text().catch(() => '');
+      return { success: false, error: `HTTP ${response.status}: ${errText}` };
     }
-
     const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
     const content = data.choices?.[0]?.message?.content || '';
-    return content ? { success: true, content } : { success: false, error: 'Empty response' };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
+    return content ? { success: true, content } : { success: false, error: 'Empty response from AI' };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    const msg = err instanceof Error ? err.message : String(err);
     return { success: false, error: msg };
   }
 }
@@ -715,4 +613,4 @@ CAPTCHA rules — very important:
   }
 }
 
-export default { analyzePageForLogin, analyzeLoginFailure, logAIInteraction, decideNextAction, AI_CONFIG };
+export default { analyzePageForLogin, analyzeLoginFailure, logAIInteraction, decideNextAction };

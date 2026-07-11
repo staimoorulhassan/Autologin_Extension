@@ -177,31 +177,32 @@ https://github.com:johndoe:pass789
     <div class="section">
       <h2>🤖 AI Settings</h2>
       <p style="color: #666; font-size: 13px; margin: 0 0 15px 0;">
-        Configure API keys for AI-powered page analysis and CAPTCHA detection.
-        Pollinations is the primary provider; OpenRouter is the fallback.
+        Connect to your OpenAI-compatible backend. Leave API Key blank if your endpoint does not require authentication.
       </p>
 
       <label style="display:block; margin-bottom:6px; font-weight:500; font-size:13px; color:#333;">
-        Pollinations API Key <span style="font-weight:400; color:#666;">(primary)</span>
+        Base URL <span style="font-weight:400; color:#666;">(e.g. http://localhost:8000/v1)</span>
       </label>
-      <div style="display:flex; gap:8px; margin-bottom:4px;">
-        <input type="password" id="pollinationsKeyInput" placeholder="Your Pollinations API key..." autocomplete="off"
-          style="flex:1; padding:8px 10px; border:1px solid #dadce0; border-radius:4px; font-size:13px; font-family:monospace;" />
-        <button class="btn-secondary" id="togglePollinationsKey" style="white-space:nowrap;">Show</button>
-        <button class="btn-primary" id="savePollinationsKeyBtn">Save</button>
-      </div>
-      <p id="pollinationsKeyStatus" style="font-size:12px; margin:4px 0 16px 0; color:#666;"></p>
+      <input type="text" id="customBaseUrlInput" placeholder="http://localhost:8000/v1" autocomplete="off"
+        style="width:100%; padding:8px 10px; border:1px solid #dadce0; border-radius:4px; font-size:13px; font-family:monospace; margin-bottom:12px;" />
 
       <label style="display:block; margin-bottom:6px; font-weight:500; font-size:13px; color:#333;">
-        OpenRouter API Key <span style="font-weight:400; color:#666;">(fallback — <a href="https://openrouter.ai/keys" target="_blank" style="color:#1a73e8;">get free key</a>)</span>
+        API Key <span style="font-weight:400; color:#666;">(leave blank if not required)</span>
       </label>
-      <div style="display:flex; gap:8px;">
-        <input type="password" id="apiKeyInput" placeholder="sk-or-v1-..." autocomplete="off"
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <input type="password" id="customKeyInput" placeholder="Bearer token or leave blank..." autocomplete="off"
           style="flex:1; padding:8px 10px; border:1px solid #dadce0; border-radius:4px; font-size:13px; font-family:monospace;" />
-        <button class="btn-secondary" id="toggleApiKey" style="white-space:nowrap;">Show</button>
-        <button class="btn-primary" id="saveApiKeyBtn">Save</button>
+        <button class="btn-secondary" id="toggleCustomKey" style="white-space:nowrap;">Show</button>
       </div>
-      <p id="apiKeyStatus" style="font-size:12px; margin:8px 0 0 0; color:#666;"></p>
+
+      <label style="display:block; margin-bottom:6px; font-weight:500; font-size:13px; color:#333;">
+        Model Name <span style="font-weight:400; color:#666;">(e.g. gpt-4o, my-model)</span>
+      </label>
+      <input type="text" id="customModelInput" placeholder="gpt-4o" autocomplete="off"
+        style="width:100%; padding:8px 10px; border:1px solid #dadce0; border-radius:4px; font-size:13px; font-family:monospace; margin-bottom:12px;" />
+
+      <button class="btn-primary" id="saveCustomConfigBtn">Save AI Settings</button>
+      <p id="customAiStatus" style="font-size:12px; margin:8px 0 0 0; color:#666;"></p>
     </div>
 
     <div class="section">
@@ -221,7 +222,7 @@ https://github.com:johndoe:pass789
       <h2>ℹ️ About</h2>
       <p style="font-size: 13px; color: #666; margin: 0;">
         <strong>AutoLogin v1.0.0</strong><br>
-        A Firefox extension for automated login across multiple websites.<br><br>
+        A Chrome extension for automated login across multiple websites.<br><br>
         <a id="backLink" style="color: #1a73e8; text-decoration: none; cursor: pointer;">← Back to Popup</a>
       </p>
     </div>

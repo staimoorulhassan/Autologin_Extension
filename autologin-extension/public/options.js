@@ -1,6 +1,6 @@
 /**
  * AutoLogin Options Page Script
- * Handles credential import, account management, and custom AI configuration.
+ * Handles credential import and account management
  */
 
 /**
@@ -317,57 +317,68 @@ async function clearAllData() {
 }
 
 /**
- * Load saved custom AI config and populate inputs.
+ * Load and display saved API key statuses
  */
-function loadCustomConfig() {
-  chrome.storage.local.get(
-    ['custom_api_base_url', 'custom_api_key', 'custom_model_name'],
-    (result) => {
-      const baseUrl = result['custom_api_base_url'] || '';
-      const apiKey  = result['custom_api_key']      || '';
-      const model   = result['custom_model_name']   || '';
-
-      document.getElementById('customBaseUrlInput').value = baseUrl;
-      document.getElementById('customKeyInput').value     = apiKey;
-      document.getElementById('customModelInput').value   = model;
-
-      const status = document.getElementById('customAiStatus');
-      if (baseUrl && model) {
-        status.textContent = '✅ Custom AI configured';
-        status.style.color = '#155724';
-      } else if (baseUrl || model) {
-        status.textContent = '⚠️ Set both Base URL and Model to enable AI';
-        status.style.color = '#856404';
-      } else {
-        status.textContent = 'Not configured — enter Base URL and Model below';
-        status.style.color = '#666';
-      }
+function loadApiKey() {
+  chrome.storage.local.get(['pollinations_api_key', 'openrouter_api_key'], (result) => {
+    const pollinationsKey = result['pollinations_api_key'] || '';
+    const pollinationsInput = document.getElementById('pollinationsKeyInput');
+    const pollinationsStatus = document.getElementById('pollinationsKeyStatus');
+    if (pollinationsKey) {
+      pollinationsInput.value = pollinationsKey;
+      pollinationsStatus.textContent = '✅ Pollinations key saved';
+      pollinationsStatus.style.color = '#155724';
+    } else {
+      pollinationsStatus.textContent = '⚠️ No Pollinations key — will use OpenRouter fallback';
+      pollinationsStatus.style.color = '#856404';
     }
-  );
+
+    const openrouterKey = result['openrouter_api_key'] || '';
+    const input = document.getElementById('apiKeyInput');
+    const status = document.getElementById('apiKeyStatus');
+    if (openrouterKey) {
+      input.value = openrouterKey;
+      status.textContent = '✅ OpenRouter key saved';
+      status.style.color = '#155724';
+    } else {
+      status.textContent = '⚠️ No OpenRouter key — set at least one key to enable AI';
+      status.style.color = '#856404';
+    }
+  });
 }
 
 /**
- * Save custom AI config (Base URL, API Key, Model) to storage.
+ * Save Pollinations API key
  */
-function saveCustomConfig() {
-  const baseUrl = document.getElementById('customBaseUrlInput').value.trim();
-  const apiKey  = document.getElementById('customKeyInput').value.trim();
-  const model   = document.getElementById('customModelInput').value.trim();
-  const status  = document.getElementById('customAiStatus');
-
-  if (!baseUrl || !model) {
-    status.textContent = '❌ Base URL and Model are required';
+function savePollinationsKey() {
+  const key = document.getElementById('pollinationsKeyInput').value.trim();
+  const status = document.getElementById('pollinationsKeyStatus');
+  if (!key) {
+    status.textContent = '❌ Please enter a key';
     status.style.color = '#721c24';
     return;
   }
+  chrome.storage.local.set({ pollinations_api_key: key }, () => {
+    status.textContent = '✅ Pollinations key saved';
+    status.style.color = '#155724';
+  });
+}
 
-  chrome.storage.local.set(
-    { custom_api_base_url: baseUrl, custom_api_key: apiKey, custom_model_name: model },
-    () => {
-      status.textContent = '✅ Custom AI configured';
-      status.style.color = '#155724';
-    }
-  );
+/**
+ * Save OpenRouter API key
+ */
+function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  const status = document.getElementById('apiKeyStatus');
+  if (!key) {
+    status.textContent = '❌ Please enter a key';
+    status.style.color = '#721c24';
+    return;
+  }
+  chrome.storage.local.set({ openrouter_api_key: key }, () => {
+    status.textContent = '✅ OpenRouter key saved';
+    status.style.color = '#155724';
+  });
 }
 
 /**
@@ -376,26 +387,41 @@ function saveCustomConfig() {
 document.addEventListener('DOMContentLoaded', () => {
   console.log('🎯 Initializing event listeners...');
 
-  const importBtn        = document.getElementById('importBtn');
-  const clearBtn         = document.getElementById('clearBtn');
-  const clearDataBtn     = document.getElementById('clearDataBtn');
-  const backLink         = document.getElementById('backLink');
-  const saveCustomConfigBtn = document.getElementById('saveCustomConfigBtn');
-  const toggleCustomKey  = document.getElementById('toggleCustomKey');
-  const customKeyInput   = document.getElementById('customKeyInput');
+  const importBtn = document.getElementById('importBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const clearDataBtn = document.getElementById('clearDataBtn');
+  const backLink = document.getElementById('backLink');
+  const savePollinationsKeyBtn = document.getElementById('savePollinationsKeyBtn');
+  const togglePollinationsKey = document.getElementById('togglePollinationsKey');
+  const pollinationsKeyInput = document.getElementById('pollinationsKeyInput');
+  const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+  const toggleApiKey = document.getElementById('toggleApiKey');
+  const apiKeyInput = document.getElementById('apiKeyInput');
 
-  // Load saved custom AI config on open
-  loadCustomConfig();
+  // Load saved API keys on open
+  loadApiKey();
 
-  if (saveCustomConfigBtn) {
-    saveCustomConfigBtn.addEventListener('click', saveCustomConfig);
+  if (savePollinationsKeyBtn) {
+    savePollinationsKeyBtn.addEventListener('click', savePollinationsKey);
   }
 
-  if (toggleCustomKey && customKeyInput) {
-    toggleCustomKey.addEventListener('click', () => {
-      const isPassword = customKeyInput.type === 'password';
-      customKeyInput.type = isPassword ? 'text' : 'password';
-      toggleCustomKey.textContent = isPassword ? 'Hide' : 'Show';
+  if (togglePollinationsKey && pollinationsKeyInput) {
+    togglePollinationsKey.addEventListener('click', () => {
+      const isPassword = pollinationsKeyInput.type === 'password';
+      pollinationsKeyInput.type = isPassword ? 'text' : 'password';
+      togglePollinationsKey.textContent = isPassword ? 'Hide' : 'Show';
+    });
+  }
+
+  if (saveApiKeyBtn) {
+    saveApiKeyBtn.addEventListener('click', saveApiKey);
+  }
+
+  if (toggleApiKey && apiKeyInput) {
+    toggleApiKey.addEventListener('click', () => {
+      const isPassword = apiKeyInput.type === 'password';
+      apiKeyInput.type = isPassword ? 'text' : 'password';
+      toggleApiKey.textContent = isPassword ? 'Hide' : 'Show';
     });
   }
 
